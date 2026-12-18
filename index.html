@@ -16,7 +16,7 @@
             --primary: #2dd4bf; --primary-light: #134e4a; --border: #374151; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  body { margin: 0; overflow-x: clip; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
          background: var(--bg); color: var(--text); padding-bottom: env(safe-area-inset-bottom); }
   header { background: var(--primary); color: #fff; padding: 14px 16px; padding-top: calc(14px + env(safe-area-inset-top));
            position: sticky; top: 0; z-index: 10; }
@@ -326,6 +326,40 @@ function showTab(name) {
   if (name === 'progress') renderProgress();
 }
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+// 左右スワイプで隣のタブへ移動する
+const SWIPE_MIN = 60; // 移動とみなす最小距離(px)
+const SWIPE_EDGE = 24; // 画面端はブラウザの「戻る」操作に譲る
+let swipeStart = null;
+document.addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  // ピンチ操作と、入力中の欄でのカーソル移動・文字選択は対象外
+  const editing = e.target === document.activeElement && e.target.matches('input, textarea, select');
+  const edge = t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE;
+  swipeStart = e.touches.length > 1 || editing || edge ? null : { x: t.clientX, y: t.clientY, time: Date.now() };
+}, { passive: true });
+document.addEventListener('touchcancel', () => (swipeStart = null));
+document.addEventListener('touchend', (e) => {
+  if (!swipeStart) return;
+  const dx = e.changedTouches[0].clientX - swipeStart.x;
+  const dy = e.changedTouches[0].clientY - swipeStart.y;
+  const elapsed = Date.now() - swipeStart.time;
+  swipeStart = null;
+  // 縦スクロールや長押しと区別するため、素早くほぼ水平な動きだけを扱う
+  if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * 2 || elapsed > 600) return;
+  const tabs = [...document.querySelectorAll('nav button')].map((b) => b.dataset.tab);
+  const current = tabs.indexOf(document.querySelector('nav button.active').dataset.tab);
+  const next = tabs[current + (dx < 0 ? 1 : -1)];
+  if (!next) return;
+  document.activeElement?.blur(); // キーボードを閉じる
+  showTab(next);
+  window.scrollTo(0, 0);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $(`tab-${next}`).animate(
+      [{ transform: `translateX(${dx < 0 ? 40 : -40}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 180, easing: 'ease-out' });
+  }
+}, { passive: true });
 
 // --- フォーム ---
 $('f-roles').innerHTML = ROLES.map((r, i) =>
